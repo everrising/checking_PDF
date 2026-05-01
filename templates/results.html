@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分析结果 - AI论文格式检查器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f7fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        
+        .header .meta {
+            color: #666;
+            font-size: 14px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .header .meta span {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            margin-top: 20px;
+        }
+        
+        .back-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .summary-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .summary-card h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .overall-assessment {
+            background: #f8f9ff;
+            border-left: 4px solid #667eea;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .overall-assessment p {
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-item {
+            background: #f8f9ff;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-item .number {
+            font-size: 28px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-item .label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .issues-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .issues-section h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .severity-critical {
+            background: #fee;
+            color: #c33;
+        }
+        
+        .severity-high {
+            background: #fff3e0;
+            color: #e65100;
+        }
+        
+        .severity-medium {
+            background: #fff8e1;
+            color: #f57f17;
+        }
+        
+        .severity-low {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        
+        .issue-card {
+            background: #fafafa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 4px solid #ddd;
+            transition: transform 0.2s ease;
+        }
+        
+        .issue-card:hover {
+            transform: translateX(5px);
+        }
+        
+        .issue-card.severity-critical {
+            border-left-color: #c33;
+        }
+        
+        .issue-card.severity-high {
+            border-left-color: #e65100;
+        }
+        
+        .issue-card.severity-medium {
+            border-left-color: #f57f17;
+        }
+        
+        .issue-card.severity-low {
+            border-left-color: #2e7d32;
+        }
+        
+        .issue-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .issue-category {
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+        
+        .issue-location {
+            font-size: 13px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .issue-description {
+            color: #333;
+            line-height: 1.6;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        
+        .issue-reference {
+            background: #fff;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 10px;
+            border-left: 3px solid #667eea;
+        }
+        
+        .issue-reference strong {
+            color: #333;
+        }
+        
+        .issue-suggestion {
+            background: #e8f5e9;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #2e7d32;
+        }
+        
+        .issue-suggestion strong {
+            color: #1b5e20;
+        }
+        
+        .missing-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .missing-section h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .missing-list {
+            list-style: none;
+        }
+        
+        .missing-list li {
+            padding: 15px;
+            background: #fff3e0;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        
+        .missing-list li::before {
+            content: '⚠️';
+            font-size: 18px;
+        }
+        
+        .recommendations-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .recommendations-section h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .recommendations-list {
+            list-style: none;
+        }
+        
+        .recommendations-list li {
+            padding: 15px;
+            background: #f8f9ff;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        
+        .recommendations-list li::before {
+            content: '💡';
+            font-size: 18px;
+        }
+        
+        .no-data {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        
+        .pdf-info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .pdf-info-item {
+            background: #f5f7fa;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        
+        .pdf-info-item .label {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 5px;
+        }
+        
+        .pdf-info-item .value {
+            font-size: 14px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-btn {
+            padding: 8px 16px;
+            border: 2px solid #ddd;
+            background: white;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s ease;
+        }
+        
+        .filter-btn:hover,
+        .filter-btn.active {
+            border-color: #667eea;
+            background: #667eea;
+            color: white;
+        }
+        
+        @media (max-width: 768px) {
+            .header {
+                padding: 20px;
+            }
+            
+            .header .meta {
+                flex-direction: column;
+                gap: 10px;
+            }
+            
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📄 分析结果</h1>
+            <div class="meta">
+                <span>📂 文件: {{ file_name }}</span>
+                <span>📚 期刊/会议: {{ journal_name }}</span>
+                <span>📄 页数: {{ results.pdf_info.page_count }}</span>
+                <span>🖼️ 图像: {{ results.pdf_info.images_count }}</span>
+                <span>📊 表格: {{ results.pdf_info.tables_count }}</span>
+            </div>
+            <a href="/" class="back-btn">← 返回首页</a>
+        </div>
+        
+        <div class="summary-card">
+            <h2>📋 总体评估</h2>
+            <div class="overall-assessment">
+                <p>{{ results.llm_analysis.overall_assessment | default('暂无评估结果', true) }}</p>
+            </div>
+            
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="number">{{ results.llm_analysis.issues | length | default(0, true) }}</div>
+                    <div class="label">格式问题数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="number">{{ results.llm_analysis.missing_elements | length | default(0, true) }}</div>
+                    <div class="label">缺失元素</div>
+                </div>
+                <div class="stat-item">
+                    <div class="number">{{ results.llm_analysis.recommendations | length | default(0, true) }}</div>
+                    <div class="label">修改建议</div>
+                </div>
+                <div class="stat-item">
+                    <div class="number">{{ results.format_requirements_summary.pages_scraped | default(0, true) }}</div>
+                    <div class="label">爬取页面数</div>
+                </div>
+            </div>
+        </div>
+        
+        {% if results.llm_analysis.issues and results.llm_analysis.issues | length > 0 %}
+        <div class="issues-section">
+            <h2>❌ 格式问题列表</h2>
+            
+            <div class="filters">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="critical">严重</button>
+                <button class="filter-btn" data-filter="high">高</button>
+                <button class="filter-btn" data-filter="medium">中</button>
+                <button class="filter-btn" data-filter="low">低</button>
+            </div>
+            
+            {% set severity_order = ['critical', 'high', 'medium', 'low'] %}
+            {% for severity in severity_order %}
+                {% set issues = results.llm_analysis.issues | selectattr('severity', 'equalto', severity) | list %}
+                {% for issue in issues %}
+                <div class="issue-card severity-{{ severity }}" data-severity="{{ severity }}">
+                    <div class="issue-header">
+                        <div>
+                            <span class="issue-category">{{ issue.category | default('未分类', true) }}</span>
+                            {% if issue.location %}
+                            <div class="issue-location">📍 {{ issue.location }}</div>
+                            {% endif %}
+                        </div>
+                        <span class="severity-badge severity-{{ severity }}">{{ severity }}</span>
+                    </div>
+                    
+                    {% if issue.description %}
+                    <div class="issue-description">
+                        {{ issue.description }}
+                    </div>
+                    {% endif %}
+                    
+                    {% if issue.requirement_reference %}
+                    <div class="issue-reference">
+                        <strong>📖 格式要求引用:</strong><br>
+                        {{ issue.requirement_reference }}
+                    </div>
+                    {% endif %}
+                    
+                    {% if issue.suggestion %}
+                    <div class="issue-suggestion">
+                        <strong>💡 修改建议:</strong><br>
+                        {{ issue.suggestion }}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="issues-section">
+            <h2>✅ 格式检查</h2>
+            <div class="no-data">
+                <p>🎉 恭喜！没有发现明显的格式问题</p>
+                <p style="margin-top: 10px; font-size: 14px;">您的论文格式看起来符合要求</p>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% if results.llm_analysis.missing_elements and results.llm_analysis.missing_elements | length > 0 %}
+        <div class="missing-section">
+            <h2>⚠️ 缺失元素</h2>
+            <ul class="missing-list">
+                {% for element in results.llm_analysis.missing_elements %}
+                <li>
+                    <div>
+                        <strong>{{ element.element | default('未命名', true) }}</strong>
+                        {% if element.description %}
+                        <br><span style="color: #666; font-size: 13px;">{{ element.description }}</span>
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        
+        {% if results.llm_analysis.recommendations and results.llm_analysis.recommendations | length > 0 %}
+        <div class="recommendations-section">
+            <h2>💡 总体建议</h2>
+            <ul class="recommendations-list">
+                {% for recommendation in results.llm_analysis.recommendations %}
+                <li>{{ recommendation }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        
+        <div class="summary-card">
+            <h2>📊 PDF 详细信息</h2>
+            <div class="pdf-info-grid">
+                <div class="pdf-info-item">
+                    <div class="label">文档标题</div>
+                    <div class="value">{{ results.pdf_info.document_info.title | default('未设置', true) }}</div>
+                </div>
+                <div class="pdf-info-item">
+                    <div class="label">作者</div>
+                    <div class="value">{{ results.pdf_info.document_info.author | default('未设置', true) }}</div>
+                </div>
+                <div class="pdf-info-item">
+                    <div class="label">创建工具</div>
+                    <div class="value">{{ results.pdf_info.document_info.creator | default('未知', true) }}</div>
+                </div>
+                <div class="pdf-info-item">
+                    <div class="label">生成程序</div>
+                    <div class="value">{{ results.pdf_info.document_info.producer | default('未知', true) }}</div>
+                </div>
+            </div>
+        </div>
+        
+        <div style="text-align: center; padding: 30px; color: #999; font-size: 13px;">
+            <p>分析结果仅供参考，请以期刊官方要求为准</p>
+        </div>
+    </div>
+    
+    <script>
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const issueCards = document.querySelectorAll('.issue-card');
+        
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const filter = btn.dataset.filter;
+                
+                filterBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                
+                issueCards.forEach(card => {
+                    if (filter === 'all') {
+                        card.style.display = 'block';
+                    } else {
+                        if (card.dataset.severity === filter) {
+                            card.style.display = 'block';
+                        } else {
+                            card.style.display = 'none';
+                        }
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
