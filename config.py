@@ -1,7 +1,8 @@
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+load_dotenv(env_path, override=True)
 
 class Config:
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev_secret_key_12345')
