@@ -35,18 +35,43 @@ class OpenAIProvider(BaseLLMProvider):
         return response.choices[0].message.content
     
     def analyze_paper_format(self, format_requirements: str, pdf_analysis: Dict[str, Any]) -> Dict[str, Any]:
+        content_length = len(format_requirements)
+        
+        if content_length < 200:
+            return {
+                "overall_assessment": "无法获取足够的格式要求内容进行审查，建议手动检查期刊官网的格式要求",
+                "issues": [],
+                "missing_elements": [],
+                "recommendations": [
+                    "由于无法获取足够的格式要求内容，建议直接访问期刊官网查看最新的投稿指南",
+                    "如果是自定义URL，请检查URL是否正确指向格式要求页面"
+                ],
+                "scrape_status": {
+                    "success": False,
+                    "message": "爬取失败：获取的格式要求内容过少，无法进行有效分析",
+                    "content_length": content_length
+                }
+            }
+        
         system_prompt = """你是一位专业的学术论文格式审查专家。你的任务是根据给定的会议/期刊格式要求，仔细审查论文PDF的格式，并列出所有不符合要求的地方。
+
+【重要规则】：
+1. 必须引用官方格式要求中的具体条款作为证据
+2. 对于每一个发现的问题，requirement_reference字段必须包含从【以下是具体格式要求内容】中复制的原文
+3. 如果格式要求内容不足或无法获取，必须在overall_assessment中说明"无法获取足够的格式要求内容进行审查"
+4. 只关注格式问题，不关注论文的学术内容
+5. 严格对照提供的格式要求，不要添加自己的假设
 
 请按照以下结构输出你的分析结果（请以JSON格式输出）：
 {
-    "overall_assessment": "对论文格式的整体评估",
+    "overall_assessment": "对论文格式的整体评估。如果无法获取格式要求，必须在这里说明：'无法获取足够的格式要求内容进行审查，建议手动检查期刊官网的格式要求'",
     "issues": [
         {
             "category": "问题类别（如：字体、页边距、标题格式、参考文献、图像位置等）",
             "severity": "严重程度（critical/high/medium/low）",
             "location": "问题位置（如：第3页，标题处）",
             "description": "详细描述问题",
-            "requirement_reference": "引用的格式要求原文",
+            "requirement_reference": "【必须】从格式要求中引用的具体原文，使用\"\"\"包裹原文内容",
             "suggestion": "修改建议"
         }
     ],
@@ -58,14 +83,19 @@ class OpenAIProvider(BaseLLMProvider):
     ],
     "recommendations": [
         "总体修改建议"
-    ]
+    ],
+    "scrape_status": {
+        "success": true,
+        "message": "成功获取格式要求，基于以下内容进行分析",
+        "source_url": "从格式要求中提取的URL（如果有）"
+    }
 }
 
-注意事项：
-1. 只关注格式问题，不关注论文的学术内容
-2. 严格对照提供的格式要求
-3. 对于每个问题，都要引用格式要求中的相关内容
-4. 确保JSON格式正确，没有语法错误"""
+【强制要求】：
+- requirement_reference字段必须包含从格式要求中直接复制的原文
+- 如果没有找到问题，issues数组可以为空数组
+- 必须确保所有引用的内容都来自提供的格式要求
+- 不要臆测格式要求，只基于提供的内容进行分析"""
         
         prompt = self._build_analysis_prompt(format_requirements, pdf_analysis)
         
@@ -180,18 +210,43 @@ class DashScopeProvider(BaseLLMProvider):
             raise Exception(f"DashScope API error: {response.code} - {response.message}")
     
     def analyze_paper_format(self, format_requirements: str, pdf_analysis: Dict[str, Any]) -> Dict[str, Any]:
+        content_length = len(format_requirements)
+        
+        if content_length < 200:
+            return {
+                "overall_assessment": "无法获取足够的格式要求内容进行审查，建议手动检查期刊官网的格式要求",
+                "issues": [],
+                "missing_elements": [],
+                "recommendations": [
+                    "由于无法获取足够的格式要求内容，建议直接访问期刊官网查看最新的投稿指南",
+                    "如果是自定义URL，请检查URL是否正确指向格式要求页面"
+                ],
+                "scrape_status": {
+                    "success": False,
+                    "message": "爬取失败：获取的格式要求内容过少，无法进行有效分析",
+                    "content_length": content_length
+                }
+            }
+        
         system_prompt = """你是一位专业的学术论文格式审查专家。你的任务是根据给定的会议/期刊格式要求，仔细审查论文PDF的格式，并列出所有不符合要求的地方。
+
+【重要规则】：
+1. 必须引用官方格式要求中的具体条款作为证据
+2. 对于每一个发现的问题，requirement_reference字段必须包含从【以下是具体格式要求内容】中复制的原文
+3. 如果格式要求内容不足或无法获取，必须在overall_assessment中说明"无法获取足够的格式要求内容进行审查"
+4. 只关注格式问题，不关注论文的学术内容
+5. 严格对照提供的格式要求，不要添加自己的假设
 
 请按照以下结构输出你的分析结果（请以JSON格式输出）：
 {
-    "overall_assessment": "对论文格式的整体评估",
+    "overall_assessment": "对论文格式的整体评估。如果无法获取格式要求，必须在这里说明：'无法获取足够的格式要求内容进行审查，建议手动检查期刊官网的格式要求'",
     "issues": [
         {
             "category": "问题类别（如：字体、页边距、标题格式、参考文献、图像位置等）",
             "severity": "严重程度（critical/high/medium/low）",
             "location": "问题位置（如：第3页，标题处）",
             "description": "详细描述问题",
-            "requirement_reference": "引用的格式要求原文",
+            "requirement_reference": "【必须】从格式要求中引用的具体原文，使用\"\"\"包裹原文内容",
             "suggestion": "修改建议"
         }
     ],
@@ -203,14 +258,19 @@ class DashScopeProvider(BaseLLMProvider):
     ],
     "recommendations": [
         "总体修改建议"
-    ]
+    ],
+    "scrape_status": {
+        "success": true,
+        "message": "成功获取格式要求，基于以下内容进行分析",
+        "source_url": "从格式要求中提取的URL（如果有）"
+    }
 }
 
-注意事项：
-1. 只关注格式问题，不关注论文的学术内容
-2. 严格对照提供的格式要求
-3. 对于每个问题，都要引用格式要求中的相关内容
-4. 确保JSON格式正确，没有语法错误"""
+【强制要求】：
+- requirement_reference字段必须包含从格式要求中直接复制的原文
+- 如果没有找到问题，issues数组可以为空数组
+- 必须确保所有引用的内容都来自提供的格式要求
+- 不要臆测格式要求，只基于提供的内容进行分析"""
         
         prompt = self._build_analysis_prompt(format_requirements, pdf_analysis)
         

@@ -228,6 +228,174 @@
             color: #999;
             margin-top: 5px;
         }
+        
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .modal-overlay.show {
+            display: flex;
+        }
+        
+        .modal {
+            background: white;
+            border-radius: 16px;
+            padding: 0;
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            animation: modalIn 0.3s ease;
+        }
+        
+        @keyframes modalIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+        
+        .modal-header {
+            padding: 20px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .modal-header.error {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a5a);
+            color: white;
+        }
+        
+        .modal-header.warning {
+            background: linear-gradient(135deg, #feca57, #ff9f43);
+            color: white;
+        }
+        
+        .modal-header.success {
+            background: linear-gradient(135deg, #26de81, #20bf6b);
+            color: white;
+        }
+        
+        .modal-header.info {
+            background: linear-gradient(135deg, #54a0ff, #2e86de);
+            color: white;
+        }
+        
+        .modal-title {
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: inherit;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+        
+        .modal-close:hover {
+            opacity: 1;
+        }
+        
+        .modal-body {
+            padding: 25px;
+            max-height: 50vh;
+            overflow-y: auto;
+        }
+        
+        .modal-body p {
+            color: #333;
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+        
+        .modal-body .details-box {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+        
+        .modal-body .details-box h4 {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .modal-body .details-box p {
+            color: #555;
+            font-size: 13px;
+            margin-bottom: 8px;
+            word-break: break-all;
+        }
+        
+        .modal-footer {
+            padding: 15px 25px;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        
+        .modal-btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .modal-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+        }
+        
+        .modal-btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .modal-btn-secondary {
+            background: #f1f2f6;
+            color: #333;
+            border: none;
+        }
+        
+        .modal-btn-secondary:hover {
+            background: #e2e6ea;
+        }
+        
+        .error-icon {
+            font-size: 48px;
+            text-align: center;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
@@ -299,6 +467,19 @@
         </form>
     </div>
     
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal" id="modal">
+            <div class="modal-header" id="modal-header">
+                <span class="modal-title" id="modal-title">提示</span>
+                <button class="modal-close" id="modal-close">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+            </div>
+            <div class="modal-footer" id="modal-footer">
+            </div>
+        </div>
+    </div>
+    
     <script>
         const dropZone = document.getElementById('drop-zone');
         const fileInput = document.getElementById('pdf_file');
@@ -307,6 +488,86 @@
         const submitBtn = document.getElementById('submit-btn');
         const loading = document.getElementById('loading');
         const errorMessage = document.getElementById('error-message');
+        
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalHeader = document.getElementById('modal-header');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const modalFooter = document.getElementById('modal-footer');
+        const modalClose = document.getElementById('modal-close');
+        
+        function showModal(type, title, message, details = null, buttons = null) {
+            modalHeader.className = 'modal-header ' + type;
+            modalTitle.innerHTML = getIconByType(type) + ' ' + title;
+            
+            let bodyHtml = '<p>' + message + '</p>';
+            if (details) {
+                bodyHtml += '<div class="details-box">';
+                bodyHtml += '<h4>详细信息</h4>';
+                for (let key in details) {
+                    if (details[key]) {
+                        bodyHtml += '<p><strong>' + key + ':</strong> ' + details[key] + '</p>';
+                    }
+                }
+                bodyHtml += '</div>';
+            }
+            modalBody.innerHTML = bodyHtml;
+            
+            if (!buttons) {
+                buttons = [
+                    { text: '确定', class: 'modal-btn-primary', action: closeModal }
+                ];
+            }
+            
+            let footerHtml = '';
+            buttons.forEach((btn, index) => {
+                footerHtml += '<button class="modal-btn ' + btn.class + '" id="modal-btn-' + index + '">' + btn.text + '</button>';
+            });
+            modalFooter.innerHTML = footerHtml;
+            
+            buttons.forEach((btn, index) => {
+                document.getElementById('modal-btn-' + index).onclick = function() {
+                    if (btn.action) btn.action();
+                };
+            });
+            
+            modalOverlay.classList.add('show');
+        }
+        
+        function closeModal() {
+            modalOverlay.classList.remove('show');
+        }
+        
+        function getIconByType(type) {
+            const icons = {
+                'error': '❌',
+                'warning': '⚠️',
+                'success': '✅',
+                'info': 'ℹ️'
+            };
+            return icons[type] || '💡';
+        }
+        
+        modalClose.onclick = closeModal;
+        modalOverlay.onclick = function(e) {
+            if (e.target === modalOverlay) {
+                closeModal();
+            }
+        };
+        
+        function getErrorTitleByType(errorType) {
+            const titles = {
+                'file_error': '文件错误',
+                'input_error': '输入错误',
+                'pdf_error': 'PDF解析失败',
+                'scrape_error': '格式要求爬取失败',
+                'llm_config_error': '大模型配置错误',
+                'llm_api_error': '大模型API调用失败',
+                'llm_error': '大模型分析失败',
+                'exception': '系统错误'
+            };
+            return titles[errorType] || '处理失败';
+        }
         
         dropZone.addEventListener('dragover', (e) => {
             e.preventDefault();
@@ -347,12 +608,12 @@
             const customUrl = document.getElementById('custom_format_url').value;
             
             if (!fileInput.files.length) {
-                showError('请选择PDF文件');
+                showModal('warning', '请选择文件', '请先上传要分析的PDF论文文件');
                 return;
             }
             
             if (!journal && !customUrl) {
-                showError('请选择期刊/会议或输入自定义格式要求URL');
+                showModal('warning', '请选择期刊', '请选择目标期刊/会议，或输入自定义格式要求URL');
                 return;
             }
             
@@ -366,20 +627,47 @@
                     body: formData
                 });
                 
-                if (response.redirected) {
-                    window.location.href = response.url;
+                const data = await response.json();
+                
+                if (data.success && data.redirect_url) {
+                    window.location.href = data.redirect_url;
                 } else {
-                    const data = await response.json();
-                    if (data.error) {
-                        showError(data.error);
+                    submitBtn.disabled = false;
+                    loading.classList.remove('show');
+                    
+                    const errorType = data.error_type || 'unknown_error';
+                    const errorDetails = data.details || {};
+                    
+                    let errorTitle = getErrorTitleByType(errorType);
+                    let errorMessage = data.error || '处理失败，请稍后重试';
+                    let modalType = 'error';
+                    
+                    if (errorType === 'scrape_error') {
+                        modalType = 'warning';
+                        errorTitle = '格式要求爬取失败';
+                        errorMessage = '无法从指定URL获取期刊格式要求。';
+                    } else if (errorType === 'llm_config_error') {
+                        modalType = 'warning';
+                        errorTitle = '大模型未配置';
+                        errorMessage = '请先在 .env 文件中配置大模型API密钥。';
+                    } else if (errorType === 'llm_api_error') {
+                        modalType = 'error';
+                        errorTitle = 'API调用失败';
+                        errorMessage = '大模型API调用失败，请检查API密钥是否正确，以及账户是否有足够额度。';
                     }
+                    
+                    showModal(modalType, errorTitle, errorMessage, errorDetails, [
+                        { text: '确定', class: 'modal-btn-primary', action: closeModal }
+                    ]);
                 }
             } catch (error) {
-                showError('请求失败，请稍后重试');
-                console.error('Error:', error);
-            } finally {
                 submitBtn.disabled = false;
                 loading.classList.remove('show');
+                
+                console.error('Error:', error);
+                showModal('error', '请求失败', '网络请求失败，请检查网络连接后重试', null, [
+                    { text: '确定', class: 'modal-btn-primary', action: closeModal }
+                ]);
             }
         });
         
