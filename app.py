@@ -132,34 +132,43 @@ def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provide
     
     print("\n2. Scraping format requirements...")
     try:
-        with WebScraper(delay=1.0) as scraper:
-            format_data = scraper.scrape_journal_format_requirements(format_url, max_depth=2)
+        with WebScraper(delay=1.0, cache_dir=app.config['CACHE_FOLDER']) as scraper:
+            format_data = scraper.scrape_journal_format_requirements(format_url, max_depth=3, max_pages=15)
             format_requirements = format_data['content']
             pages_scraped = format_data['pages_scraped']
             content_length = len(format_requirements)
             
             print(f"   - Pages scraped: {pages_scraped}")
             print(f"   - Content length: {content_length} characters")
+            print(f"   - Success: {format_data.get('success', False)}")
             
-            if pages_scraped == 0:
+            if not format_data.get('success', False):
+                total_relevance = format_data.get('total_relevance', 0)
+                relevant_pages = format_data.get('relevant_pages', 0)
+                
+                if pages_scraped == 0:
+                    error_msg = f'无法爬取格式要求页面，请检查URL是否正确'
+                    detail_msg = '无法访问目标页面，可能是网络问题或URL错误'
+                elif relevant_pages == 0:
+                    error_msg = f'爬取到的页面中未找到格式要求相关内容'
+                    detail_msg = '已访问页面，但未发现格式要求相关信息，请确认URL指向正确的作者指南页面'
+                elif total_relevance < 20.0:
+                    error_msg = f'爬取到的格式要求内容相关性较低，无法进行有效分析'
+                    detail_msg = '页面内容可能不包含格式要求，或者需要登录才能访问'
+                else:
+                    error_msg = f'爬取失败，无法获取有效的格式要求内容'
+                    detail_msg = '未知错误，请尝试使用其他URL或手动检查期刊官网'
+                
                 return {
-                    'error': f'无法爬取格式要求页面，请检查URL是否正确',
-                    'error_type': 'scrape_error',
-                    'details': {
-                        'url': format_url,
-                        'message': '无法访问目标页面，可能是网络问题或URL错误'
-                    }
-                }
-            
-            if content_length < 100:
-                return {
-                    'error': f'爬取到的格式要求内容过少（仅{content_length}字符），无法进行有效分析',
+                    'error': error_msg,
                     'error_type': 'scrape_error',
                     'details': {
                         'url': format_url,
                         'pages_scraped': pages_scraped,
+                        'relevant_pages': relevant_pages,
+                        'total_relevance': round(total_relevance, 1),
                         'content_length': content_length,
-                        'message': '页面内容可能被动态加载，建议手动检查格式要求'
+                        'message': detail_msg
                     }
                 }
     except Exception as e:
