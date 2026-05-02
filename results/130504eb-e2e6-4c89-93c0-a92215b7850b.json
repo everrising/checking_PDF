@@ -1,0 +1,37 @@
+{
+  "journal_name": "CVPR - Conference on Computer Vision and Pattern Recognition",
+  "format_url": "https://cvpr.thecvf.com/Conferences/2025/AuthorGuidelines",
+  "file_name": "Test_Time_Temporal_Semantic_Adaptation_for_UAV_Vision_Language_Navigation.pdf",
+  "pdf_info": {
+    "page_count": 6,
+    "document_info": {
+      "title": "",
+      "author": "",
+      "subject": "",
+      "creator": "LaTeX with hyperref",
+      "producer": "pdfTeX-1.40.27",
+      "creation_date": "D:20260202171645Z",
+      "modification_date": "D:20260202171645Z",
+      "page_count": 6
+    },
+    "images_count": 2,
+    "tables_count": 0
+  },
+  "format_requirements_summary": {
+    "pages_scraped": 3,
+    "content_length": 96962,
+    "url": "https://cvpr.thecvf.com/Conferences/2025/AuthorGuidelines",
+    "journal_name": "CVPR - Conference on Computer Vision and Pattern Recognition"
+  },
+  "llm_analysis": {
+    "overall_assessment": "无法获取足够的格式要求内容进行审查，建议手动检查期刊官网的格式要求",
+    "issues": [],
+    "missing_elements": [],
+    "recommendations": [],
+    "scrape_status": {
+      "success": false,
+      "message": "未能从提供的URL中提取有效的CVPR 2025格式规范（如字体、页边距、标题样式、参考文献格式、图表位置、双盲要求的具体排版约束等）。爬取内容仅包含政策性问答（如双盲审查原则、媒体 embargo、匿名化要求），但完全缺失技术性格式规范（如LaTeX模板要求、PDF生成标准、字体/行距/页眉页脚/章节标题格式、图像分辨率/嵌入方式、参考文献样式等关键信息）。",
+      "source_url": "https://cvpr.thecvf.com/Conferences/2025/AuthorGuidelines"
+    }
+  }
+}
