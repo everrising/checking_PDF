@@ -1,6 +1,8 @@
 import os
 import uuid
-from flask import Flask, render_template, request, jsonify, redirect, url_for, session
+import json
+from typing import Optional
+from flask import Flask, render_template, request, jsonify, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
 from config import Config
 from pdf_processor import PDFProcessor
@@ -11,10 +13,26 @@ app = Flask(__name__)
 app.config.from_object(Config)
 Config.init_app(app)
 
+RESULTS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+os.makedirs(RESULTS_FOLDER, exist_ok=True)
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'pdf'}
+
+def save_results_to_file(results: dict) -> str:
+    result_id = str(uuid.uuid4())
+    result_path = os.path.join(RESULTS_FOLDER, f'{result_id}.json')
+    with open(result_path, 'w', encoding='utf-8') as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+    return result_id
+
+def load_results_from_file(result_id: str) -> Optional[dict]:
+    result_path = os.path.join(RESULTS_FOLDER, f'{result_id}.json')
+    if os.path.exists(result_path):
+        with open(result_path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    return None
 
 @app.route('/')
 def index():
@@ -25,7 +43,7 @@ def index():
 @app.route('/upload', methods=['POST'])
 def upload_file():
     if 'pdf_file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
+        return jsonify({'success': False, 'error': '没有选择文件', 'error_type': 'file_error'}), 400
     
     file = request.files['pdf_file']
     journal = request.form.get('journal', '')
@@ -33,13 +51,13 @@ def upload_file():
     llm_provider = request.form.get('llm_provider', app.config['DEFAULT_LLM_PROVIDER'])
     
     if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
+        return jsonify({'success': False, 'error': '没有选择文件', 'error_type': 'file_error'}), 400
     
     if not file or not allowed_file(file.filename):
-        return jsonify({'error': 'Invalid file type. Please upload a PDF file.'}), 400
+        return jsonify({'success': False, 'error': '文件格式错误，请上传PDF文件', 'error_type': 'file_error'}), 400
     
     if not journal and not custom_format_url:
-        return jsonify({'error': 'Please select a journal or provide a custom format URL'}), 400
+        return jsonify({'success': False, 'error': '请选择期刊/会议或输入自定义格式要求URL', 'error_type': 'input_error'}), 400
     
     filename = secure_filename(file.filename)
     unique_filename = f"{uuid.uuid4()}_{filename}"
@@ -52,30 +70,45 @@ def upload_file():
         
         analysis_results = process_paper(file_path, format_url, journal_name, llm_provider)
         
-        session['analysis_results'] = analysis_results
-        session['journal_name'] = journal_name
-        session['file_name'] = filename
+        if analysis_results.get('error'):
+            error_type = analysis_results.get('error_type', 'unknown_error')
+            return jsonify({
+                'success': False, 
+                'error': analysis_results['error'], 
+                'error_type': error_type,
+                'details': analysis_results.get('details', {})
+            }), 400
         
-        return redirect(url_for('results'))
+        result_id = save_results_to_file(analysis_results)
+        
+        return jsonify({
+            'success': True, 
+            'result_id': result_id,
+            'redirect_url': url_for('results', result_id=result_id)
+        })
         
     except Exception as e:
         if os.path.exists(file_path):
             os.remove(file_path)
-        return jsonify({'error': str(e)}), 500
+        return jsonify({
+            'success': False, 
+            'error': str(e), 
+            'error_type': 'exception'
+        }), 500
 
-@app.route('/results')
-def results():
-    analysis_results = session.get('analysis_results')
-    journal_name = session.get('journal_name')
-    file_name = session.get('file_name')
+@app.route('/results/<result_id>')
+def results(result_id):
+    analysis_results = load_results_from_file(result_id)
     
     if not analysis_results:
+        flash('分析结果已过期或不存在，请重新上传', 'error')
         return redirect(url_for('index'))
     
     return render_template('results.html', 
                          results=analysis_results,
-                         journal_name=journal_name,
-                         file_name=file_name)
+                         journal_name=analysis_results.get('journal_name', '未知'),
+                         file_name=analysis_results.get('file_name', '未知'),
+                         result_id=result_id)
 
 def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provider: str) -> dict:
     print(f"Processing paper: {pdf_path}")
@@ -84,55 +117,153 @@ def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provide
     print(f"LLM Provider: {llm_provider}")
     
     print("\n1. Analyzing PDF structure...")
-    with PDFProcessor(pdf_path) as processor:
-        pdf_analysis = processor.get_full_analysis()
-        print(f"   - Page count: {pdf_analysis['page_count']}")
-        print(f"   - Images found: {len(pdf_analysis['images_info'])}")
-        print(f"   - Tables found: {len(pdf_analysis['tables_info'])}")
+    try:
+        with PDFProcessor(pdf_path) as processor:
+            pdf_analysis = processor.get_full_analysis()
+            print(f"   - Page count: {pdf_analysis['page_count']}")
+            print(f"   - Images found: {len(pdf_analysis['images_info'])}")
+            print(f"   - Tables found: {len(pdf_analysis['tables_info'])}")
+    except Exception as e:
+        return {
+            'error': f'PDF解析失败: {str(e)}',
+            'error_type': 'pdf_error',
+            'details': {'message': '无法解析PDF文件，请确保文件未损坏'}
+        }
     
     print("\n2. Scraping format requirements...")
-    with WebScraper(delay=1.0) as scraper:
-        format_data = scraper.scrape_journal_format_requirements(format_url, max_depth=2)
-        format_requirements = format_data['content']
-        print(f"   - Pages scraped: {format_data['pages_scraped']}")
-        print(f"   - Content length: {len(format_requirements)} characters")
+    try:
+        with WebScraper(delay=1.0) as scraper:
+            format_data = scraper.scrape_journal_format_requirements(format_url, max_depth=2)
+            format_requirements = format_data['content']
+            pages_scraped = format_data['pages_scraped']
+            content_length = len(format_requirements)
+            
+            print(f"   - Pages scraped: {pages_scraped}")
+            print(f"   - Content length: {content_length} characters")
+            
+            if pages_scraped == 0:
+                return {
+                    'error': f'无法爬取格式要求页面，请检查URL是否正确',
+                    'error_type': 'scrape_error',
+                    'details': {
+                        'url': format_url,
+                        'message': '无法访问目标页面，可能是网络问题或URL错误'
+                    }
+                }
+            
+            if content_length < 100:
+                return {
+                    'error': f'爬取到的格式要求内容过少（仅{content_length}字符），无法进行有效分析',
+                    'error_type': 'scrape_error',
+                    'details': {
+                        'url': format_url,
+                        'pages_scraped': pages_scraped,
+                        'content_length': content_length,
+                        'message': '页面内容可能被动态加载，建议手动检查格式要求'
+                    }
+                }
+    except Exception as e:
+        return {
+            'error': f'爬取格式要求失败: {str(e)}',
+            'error_type': 'scrape_error',
+            'details': {
+                'url': format_url,
+                'message': '网络错误或无法访问目标网站'
+            }
+        }
     
     print("\n3. Analyzing format with LLM...")
-    if llm_provider == 'openai':
-        api_key = app.config['OPENAI_API_KEY']
-        model = app.config['OPENAI_MODEL']
-        if not api_key:
-            raise ValueError("OpenAI API key not configured. Please set OPENAI_API_KEY in .env file.")
+    try:
+        if llm_provider == 'openai':
+            api_key = app.config['OPENAI_API_KEY']
+            model = app.config['OPENAI_MODEL']
+            if not api_key:
+                return {
+                    'error': 'OpenAI API密钥未配置，请在.env文件中设置OPENAI_API_KEY',
+                    'error_type': 'llm_config_error',
+                    'details': {'message': '缺少API密钥'}
+                }
+            
+            llm = LLMFactory.create('openai', api_key=api_key, model=model)
+            
+        elif llm_provider == 'dashscope':
+            api_key = app.config['DASHSCOPE_API_KEY']
+            model = app.config['DASHSCOPE_MODEL']
+            if not api_key:
+                return {
+                    'error': '阿里云通义千问API密钥未配置，请在.env文件中设置DASHSCOPE_API_KEY',
+                    'error_type': 'llm_config_error',
+                    'details': {'message': '缺少API密钥'}
+                }
+            
+            llm = LLMFactory.create('dashscope', api_key=api_key, model=model)
+        else:
+            return {
+                'error': f'不支持的大模型提供商: {llm_provider}',
+                'error_type': 'llm_config_error',
+                'details': {'message': '请选择有效的大模型提供商'}
+            }
         
-        llm = LLMFactory.create('openai', api_key=api_key, model=model)
+        enhanced_format_requirements = (
+            f"【来源期刊】: {journal_name}\n"
+            f"【格式要求URL】: {format_url}\n"
+            f"【爬取页面数】: {pages_scraped}\n"
+            f"【以下是具体格式要求内容】:\n"
+            f"{format_requirements}"
+        )
         
-    elif llm_provider == 'dashscope':
-        api_key = app.config['DASHSCOPE_API_KEY']
-        model = app.config['DASHSCOPE_MODEL']
-        if not api_key:
-            raise ValueError("DashScope API key not configured. Please set DASHSCOPE_API_KEY in .env file.")
+        analysis_result = llm.analyze_paper_format(enhanced_format_requirements, pdf_analysis)
         
-        llm = LLMFactory.create('dashscope', api_key=api_key, model=model)
-    else:
-        raise ValueError(f"Unsupported LLM provider: {llm_provider}")
-    
-    analysis_result = llm.analyze_paper_format(format_requirements, pdf_analysis)
-    
-    result = {
-        'journal_name': journal_name,
-        'format_url': format_url,
-        'pdf_info': {
-            'page_count': pdf_analysis['page_count'],
-            'document_info': pdf_analysis['document_info'],
-            'images_count': len(pdf_analysis['images_info']),
-            'tables_count': len(pdf_analysis['tables_info'])
-        },
-        'format_requirements_summary': {
-            'pages_scraped': format_data['pages_scraped'],
-            'content_length': len(format_requirements)
-        },
-        'llm_analysis': analysis_result
-    }
+        raw_response = analysis_result.get('raw_response', '')
+        if raw_response and '解析失败' in analysis_result.get('overall_assessment', ''):
+            print("LLM响应解析失败，尝试提取关键信息...")
+            analysis_result = {
+                'overall_assessment': analysis_result.get('overall_assessment', '分析完成'),
+                'issues': analysis_result.get('issues', []),
+                'missing_elements': analysis_result.get('missing_elements', []),
+                'recommendations': analysis_result.get('recommendations', []),
+                'raw_response': raw_response[:5000] if len(raw_response) > 5000 else raw_response
+            }
+        
+        result = {
+            'journal_name': journal_name,
+            'format_url': format_url,
+            'file_name': os.path.basename(pdf_path).split('_', 1)[1] if '_' in os.path.basename(pdf_path) else os.path.basename(pdf_path),
+            'pdf_info': {
+                'page_count': pdf_analysis['page_count'],
+                'document_info': pdf_analysis['document_info'],
+                'images_count': len(pdf_analysis['images_info']),
+                'tables_count': len(pdf_analysis['tables_info'])
+            },
+            'format_requirements_summary': {
+                'pages_scraped': pages_scraped,
+                'content_length': content_length,
+                'url': format_url,
+                'journal_name': journal_name
+            },
+            'llm_analysis': analysis_result
+        }
+        
+    except Exception as e:
+        error_msg = str(e)
+        if 'API' in error_msg or 'api' in error_msg or 'key' in error_msg:
+            return {
+                'error': f'大模型API调用失败: {error_msg}',
+                'error_type': 'llm_api_error',
+                'details': {
+                    'provider': llm_provider,
+                    'message': '请检查API密钥是否正确，以及账户是否有足够的额度'
+                }
+            }
+        else:
+            return {
+                'error': f'大模型分析失败: {error_msg}',
+                'error_type': 'llm_error',
+                'details': {
+                    'provider': llm_provider,
+                    'message': '分析过程中出现错误'
+                }
+            }
     
     if os.path.exists(pdf_path):
         os.remove(pdf_path)
@@ -142,7 +273,7 @@ def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provide
 @app.route('/api/analyze', methods=['POST'])
 def api_analyze():
     if 'pdf_file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
+        return jsonify({'success': False, 'error': 'No file part'}), 400
     
     file = request.files['pdf_file']
     journal = request.form.get('journal', '')
@@ -150,13 +281,13 @@ def api_analyze():
     llm_provider = request.form.get('llm_provider', app.config['DEFAULT_LLM_PROVIDER'])
     
     if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
+        return jsonify({'success': False, 'error': 'No selected file'}), 400
     
     if not file or not allowed_file(file.filename):
-        return jsonify({'error': 'Invalid file type. Please upload a PDF file.'}), 400
+        return jsonify({'success': False, 'error': 'Invalid file type. Please upload a PDF file.'}), 400
     
     if not journal and not custom_format_url:
-        return jsonify({'error': 'Please select a journal or provide a custom format URL'}), 400
+        return jsonify({'success': False, 'error': 'Please select a journal or provide a custom format URL'}), 400
     
     filename = secure_filename(file.filename)
     unique_filename = f"{uuid.uuid4()}_{filename}"
@@ -169,12 +300,19 @@ def api_analyze():
         
         analysis_results = process_paper(file_path, format_url, journal_name, llm_provider)
         
-        return jsonify(analysis_results)
+        if analysis_results.get('error'):
+            return jsonify({
+                'success': False, 
+                'error': analysis_results['error'],
+                'details': analysis_results.get('details', {})
+            }), 400
+        
+        return jsonify({'success': True, 'data': analysis_results})
         
     except Exception as e:
         if os.path.exists(file_path):
             os.remove(file_path)
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)

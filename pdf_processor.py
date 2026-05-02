@@ -31,18 +31,43 @@ class PDFProcessor:
                 'lines': []
             }
             
-            lines = page.extract_lines()
-            for line in lines:
-                line_info = {
-                    'text': line.get('text', ''),
-                    'x0': line.get('x0', 0),
-                    'y0': line.get('y0', 0),
-                    'x1': line.get('x1', 0),
-                    'y1': line.get('y1', 0),
-                    'font_name': line.get('fontname', ''),
-                    'font_size': line.get('size', 0),
-                }
-                page_info['lines'].append(line_info)
+            words = page.extract_words()
+            if words:
+                current_line = None
+                lines_data = []
+                
+                for word in words:
+                    if current_line is None or abs(word['top'] - current_line['top']) > 5:
+                        if current_line:
+                            lines_data.append(current_line)
+                        current_line = {
+                            'text': word['text'],
+                            'x0': word['x0'],
+                            'y0': word['top'],
+                            'x1': word['x1'],
+                            'y1': word['bottom'],
+                            'font_name': word.get('fontname', ''),
+                            'font_size': word.get('size', 0),
+                            'top': word['top']
+                        }
+                    else:
+                        current_line['text'] += ' ' + word['text']
+                        current_line['x1'] = word['x1']
+                
+                if current_line:
+                    lines_data.append(current_line)
+                
+                for line in lines_data:
+                    line_info = {
+                        'text': line['text'],
+                        'x0': line['x0'],
+                        'y0': line['y0'],
+                        'x1': line['x1'],
+                        'y1': line['y1'],
+                        'font_name': line['font_name'],
+                        'font_size': line['font_size'],
+                    }
+                    page_info['lines'].append(line_info)
             
             layout_info.append(page_info)
         
@@ -51,22 +76,23 @@ class PDFProcessor:
     def extract_font_info(self) -> List[Dict[str, Any]]:
         font_info = []
         for i, page in enumerate(self.plumber.pages):
-            chars = page.chars
+            words = page.extract_words()
             fonts_on_page = {}
             
-            for char in chars:
-                font_name = char.get('fontname', 'Unknown')
-                font_size = char.get('size', 0)
-                
-                key = (font_name, font_size)
-                if key not in fonts_on_page:
-                    fonts_on_page[key] = {
-                        'font_name': font_name,
-                        'font_size': font_size,
-                        'count': 0,
-                        'page_number': i + 1
-                    }
-                fonts_on_page[key]['count'] += 1
+            if words:
+                for word in words:
+                    font_name = word.get('fontname', 'Unknown')
+                    font_size = word.get('size', 0)
+                    
+                    key = (font_name, font_size)
+                    if key not in fonts_on_page:
+                        fonts_on_page[key] = {
+                            'font_name': font_name,
+                            'font_size': font_size,
+                            'count': 0,
+                            'page_number': i + 1
+                        }
+                    fonts_on_page[key]['count'] += len(word.get('text', ''))
             
             font_info.extend(list(fonts_on_page.values()))
         
