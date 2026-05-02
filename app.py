@@ -116,6 +116,16 @@ def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provide
     print(f"Format URL: {format_url}")
     print(f"LLM Provider: {llm_provider}")
     
+    if llm_provider == 'openai':
+        llm_api_key = app.config['OPENAI_API_KEY']
+        llm_model = app.config['OPENAI_MODEL']
+    elif llm_provider == 'dashscope':
+        llm_api_key = app.config['DASHSCOPE_API_KEY']
+        llm_model = app.config['DASHSCOPE_MODEL']
+    else:
+        llm_api_key = None
+        llm_model = None
+    
     print("\n1. Analyzing PDF structure...")
     try:
         with PDFProcessor(pdf_path) as processor:
@@ -132,7 +142,14 @@ def process_paper(pdf_path: str, format_url: str, journal_name: str, llm_provide
     
     print("\n2. Scraping format requirements...")
     try:
-        with WebScraper(delay=1.0, cache_dir=app.config['CACHE_FOLDER']) as scraper:
+        with WebScraper(
+            delay=1.0, 
+            cache_dir=app.config['CACHE_FOLDER'],
+            llm_provider=llm_provider,
+            llm_api_key=llm_api_key,
+            llm_model=llm_model,
+            use_llm_classification=True
+        ) as scraper:
             format_data = scraper.scrape_journal_format_requirements(format_url, max_depth=3, max_pages=15)
             format_requirements = format_data['content']
             pages_scraped = format_data['pages_scraped']

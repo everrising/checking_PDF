@@ -101,6 +101,136 @@ class FormatRelevanceScorer:
         return score
 
 
+class LLMContentClassifier:
+    def __init__(self, llm_provider: str = None, api_key: str = None, model: str = None):
+        self.llm_provider = llm_provider
+        self.api_key = api_key
+        self.model = model
+        self.client = None
+        
+        if llm_provider and api_key:
+            self._init_client()
+    
+    def _init_client(self):
+        try:
+            if self.llm_provider == 'openai':
+                from openai import OpenAI
+                self.client = OpenAI(api_key=self.api_key)
+            elif self.llm_provider == 'dashscope':
+                import dashscope
+                dashscope.api_key = self.api_key
+                self.client = dashscope
+        except Exception as e:
+            print(f"Warning: Failed to initialize LLM client: {e}")
+            self.client = None
+    
+    def is_available(self) -> bool:
+        return self.client is not None and self.llm_provider is not None
+    
+    def classify_content(self, content: str, url: str = '') -> Dict[str, Any]:
+        if not self.is_available():
+            return {
+                'success': False,
+                'reason': 'LLM not configured',
+                'is_relevant': None,
+                'confidence': 0.0
+            }
+        
+        system_prompt = """你是一位学术论文格式要求分析专家。请判断以下网页内容是否包含学术期刊/会议的论文格式要求信息。
+
+【判断标准】：
+相关内容包括（但不限于）：
+- 论文格式要求、排版规范
+- 字体、字号、页边距要求
+- 页面限制、字数限制
+- 参考文献格式要求
+- 图表、公式排版要求
+- 作者指南、投稿指南
+- 模板下载信息
+- LaTeX/Word 格式要求
+
+不相关内容包括：
+- 会议日期、截稿日期
+- 注册费用、报名信息
+- 会议议程、日程安排
+- 演讲嘉宾、主旨演讲
+- 奖项、竞赛信息
+- 赞助商信息
+
+请以 JSON 格式输出：
+{
+    "is_relevant": true/false,
+    "confidence": 0.0-1.0,
+    "relevant_topics": ["列出相关的主题，如果有的话"],
+    "irrelevant_topics": ["列出不相关的主题，如果有的话"],
+    "reasoning": "简要说明判断理由"
+}
+
+只输出 JSON，不要输出其他内容。"""
+        
+        prompt = f"URL: {url}\n\n内容（前3000字符）：\n{content[:3000]}\n\n请判断以上内容是否与论文格式要求相关。"
+        
+        try:
+            if self.llm_provider == 'openai':
+                response = self.client.chat.completions.create(
+                    model=self.model or 'gpt-3.5-turbo',
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.1,
+                    max_tokens=500
+                )
+                result_text = response.choices[0].message.content
+                
+            elif self.llm_provider == 'dashscope':
+                messages = [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt}
+                ]
+                response = self.client.Generation.call(
+                    model=self.model or 'qwen-turbo',
+                    messages=messages,
+                    temperature=0.1,
+                    max_tokens=500
+                )
+                if response.status_code == 200:
+                    result_text = response.output.text
+                else:
+                    raise Exception(f"DashScope error: {response.code}")
+            
+            else:
+                return {
+                    'success': False,
+                    'reason': 'Unknown provider',
+                    'is_relevant': None,
+                    'confidence': 0.0
+                }
+            
+            json_start = result_text.find('{')
+            json_end = result_text.rfind('}') + 1
+            if json_start >= 0 and json_end > json_start:
+                result = json.loads(result_text[json_start:json_end])
+                result['success'] = True
+                return result
+            
+            return {
+                'success': False,
+                'reason': 'Failed to parse LLM response',
+                'raw_response': result_text[:200],
+                'is_relevant': None,
+                'confidence': 0.0
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'reason': f'LLM error: {str(e)}',
+                'is_relevant': None,
+                'confidence': 0.0
+            }
+
+
 class CacheManager:
     def __init__(self, cache_dir: str, expire_days: int = 7):
         self.cache_dir = cache_dir
@@ -144,10 +274,13 @@ class CacheManager:
 
 
 class AdvancedWebScraper:
-    def __init__(self, delay: float = 1.0, cache_dir: str = None, use_cache: bool = True):
+    def __init__(self, delay: float = 1.0, cache_dir: str = None, use_cache: bool = True,
+                 llm_provider: str = None, llm_api_key: str = None, llm_model: str = None,
+                 use_llm_classification: bool = True):
         self.delay = delay
         self.use_cache = use_cache
         self.visited_urls = set()
+        self.use_llm_classification = use_llm_classification
         
         self.session = requests.Session()
         self.session.headers.update({
@@ -161,6 +294,17 @@ class AdvancedWebScraper:
             self.cache_manager = CacheManager(cache_dir)
         else:
             self.cache_manager = None
+        
+        self.llm_classifier = None
+        if use_llm_classification and llm_provider and llm_api_key:
+            self.llm_classifier = LLMContentClassifier(
+                llm_provider=llm_provider,
+                api_key=llm_api_key,
+                model=llm_model
+            )
+            print(f"LLM Content Classifier initialized: {llm_provider}")
+        elif use_llm_classification:
+            print("Note: LLM not configured, falling back to keyword-based classification")
     
     def fetch_page(self, url: str, max_retries: int = 3) -> Optional[str]:
         if url in self.visited_urls:
@@ -288,11 +432,46 @@ class AdvancedWebScraper:
             all_headings, all_paragraphs, all_lists, all_tables, title, url
         )
         
-        total_relevance = (
+        keyword_relevance = (
             sum(h['relevance_score'] for h in all_headings) +
             sum(p['relevance_score'] for p in all_paragraphs) +
             sum(l['relevance_score'] for l in all_lists)
         )
+        
+        llm_classification = None
+        llm_relevance_boost = 0.0
+        is_llm_relevant = None
+        
+        if self.llm_classifier and self.llm_classifier.is_available():
+            print(f"  [LLM] Classifying content relevance for: {url[:60]}...")
+            llm_classification = self.llm_classifier.classify_content(structured_text, url)
+            
+            if llm_classification.get('success'):
+                is_llm_relevant = llm_classification.get('is_relevant', False)
+                confidence = llm_classification.get('confidence', 0.0)
+                
+                if is_llm_relevant:
+                    llm_relevance_boost = confidence * 30.0
+                    print(f"  [LLM] ✓ Content is relevant (confidence: {confidence:.2f})")
+                    if llm_classification.get('relevant_topics'):
+                        print(f"  [LLM]   Relevant topics: {llm_classification['relevant_topics']}")
+                else:
+                    llm_relevance_boost = -confidence * 20.0
+                    print(f"  [LLM] ✗ Content is NOT relevant (confidence: {confidence:.2f})")
+                    if llm_classification.get('irrelevant_topics'):
+                        print(f"  [LLM]   Irrelevant topics: {llm_classification['irrelevant_topics']}")
+                    if llm_classification.get('reasoning'):
+                        print(f"  [LLM]   Reasoning: {llm_classification['reasoning'][:100]}...")
+            else:
+                print(f"  [LLM] Classification failed: {llm_classification.get('reason', 'Unknown')}")
+        
+        total_relevance = keyword_relevance + llm_relevance_boost
+        total_relevance = max(0.0, total_relevance)
+        
+        if is_llm_relevant is not None:
+            has_relevant_content = is_llm_relevant and total_relevance > 10.0
+        else:
+            has_relevant_content = total_relevance > 5.0
         
         return {
             'url': url,
@@ -303,7 +482,10 @@ class AdvancedWebScraper:
             'tables': [t['data'] for t in all_tables],
             'full_text': structured_text,
             'relevance_score': total_relevance,
-            'has_relevant_content': total_relevance > 5.0
+            'keyword_relevance': keyword_relevance,
+            'llm_relevance_boost': llm_relevance_boost,
+            'llm_classification': llm_classification,
+            'has_relevant_content': has_relevant_content
         }
     
     def _find_relevant_sections(self, soup: BeautifulSoup, url: str) -> List[Any]:
